@@ -49,6 +49,7 @@ below (which are consumed by TraitExt and never written to targets).
 | `Weight=` | relative likelihood in a random pool (default 1; `3` = three times as likely) |
 | `BuildLimit=` | how many units may carry this trait at once, per house (see below) |
 | `BuildLimit.Mode=` | `Forfeit` (default) / `Redistribute` — what a unit does when the limit is spent |
+| `BuildLimit.Forced=` | `yes` makes the limit gate **production of the unit**, not just the trait |
 | `Cameo=` / `AltCameo=` | set the sidebar cameo directly (see below) |
 | `RequirePassengers=` | only while at least this many passengers are aboard |
 | `RequireMission=` | only while the unit is doing one of these: `Attack`, `Move`, `Guard`, `AreaGuard`, `Harvest`, `Hunt`, `Patrol`, `Unload`, `Sleep`, … |
@@ -404,6 +405,52 @@ Weight=9
 BuildLimit=3
 BuildLimit.Mode=Redistribute   ; once 3 exist, later rolls go elsewhere
 ```
+
+### `BuildLimit.Forced=` — let the limit gate the unit, not just the trait
+
+By default a trait's limit gates only the trait: units keep being produced and
+simply come out plain once the slots are spent. `BuildLimit.Forced=yes` makes the
+limit bind the **unit** as well — once no forced trait has a slot left, the type
+cannot be built at all.
+
+Capacity **adds up across forced traits**, which is the point:
+
+```ini
+[T_Hero]
+RandomPoolFor=MTNK
+BuildLimit=1
+BuildLimit.Forced=yes
+
+[T_Champion]
+RandomPoolFor=MTNK
+BuildLimit=1
+BuildLimit.Forced=yes
+```
+
+Two slots, so the house can build **two** Mirage Tanks — one carrying each —
+and the cameo then blacks out. Leave `BuildLimit.Forced` off on either trait and
+that trait stops constraining production; you get unlimited tanks, of which at
+most one is a Hero.
+
+**Against the unit's own `BuildLimit=`, the tightest binds**, and it needs no
+arbitration: Antares computes its verdict before the seat TraitExt hooks, so
+whichever limit is reached first is simply the one that has already refused. A
+`BuildLimit=1` on `[MTNK]` beats two forced trait slots; three forced slots lose
+to it.
+
+**Requires a positive `BuildLimit=`.** With `BuildLimit=0` or none, the flag is
+ignored and warns — a forced limit with nothing to enforce would refuse
+production against a sum of zero, i.e. forever.
+
+**Queued units are not counted.** Capacity is measured against units that
+exist, so you can queue more than the slots allow; the surplus builds and comes
+out plain. That is the same forfeit behaviour, just arriving later.
+
+⚠ **This one needs Antares (or Ares).** It works by extending the verdict at
+`CanBuild`'s epilogue, and Phobos loaded *without* an Ares-lineage framework
+patches five raw bytes over that address the first time `CanBuild` runs,
+destroying any third-party hook there. On such an install the forced limit
+silently stops gating production — the plain trait limit above is unaffected.
 
 ⚠ **Known limit of `Redistribute`.** A unit redistributed *onto* a trait does
 not consume that trait's limit — eligibility counts who *drew* a trait, not who

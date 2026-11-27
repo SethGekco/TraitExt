@@ -76,6 +76,17 @@ namespace TraitExt
         //                    ladder and the roll lands on something still
         //                    eligible, so the pool always yields what it can.
         bool LimitRedistribute = false;
+        // Opt-in: does this trait's limit also gate PRODUCTION of the unit?
+        //
+        // Off (default) the limit gates only the trait - units keep being built
+        // and come out plain once the slots are spent. On, the limit binds the
+        // unit too, so two forced traits of BuildLimit=1 on one type mean the
+        // house can build two of that unit and no more, one per slot.
+        //
+        // The unit's OWN BuildLimit needs no arbitration against this: Antares
+        // computes its verdict before the seat TraitExt hooks and hands it over,
+        // so whichever limit is reached first has simply already refused.
+        bool LimitForced = false;
         // Donor TechnoTypes to copy wholesale. This is the "apply another unit
         // to this one" verb: instead of hand-writing every key, name a real (or
         // dummy) type and take what it defines. Expanded into Entries at load,
@@ -225,6 +236,11 @@ namespace TraitExt
         bool DrawIncludes(::TechnoClass* pThis, const TraitDef* pDef);
         // Is pDef's limit open for this unit? True when the trait has no limit.
         bool Eligible(::TechnoClass* pThis, const TraitDef* pDef);
+
+        // Are ALL of this type's forced-limit traits spent for this house? Only
+        // then may production of the unit itself be refused. Answered from a
+        // tally rebuilt at most once per frame, because CanBuild is hot.
+        bool ForcedExhausted(::HouseClass* pHouse, ::TechnoTypeClass* pItem);
     }
 
     namespace VariantArt

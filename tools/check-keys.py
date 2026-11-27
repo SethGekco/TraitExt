@@ -36,7 +36,7 @@ LOCAL_OK = {"Merge", "NearRange", "Weight", "ForceBodyFacing", "Cameo", "AltCame
             # Validated through a local before reaching the TraitDef: a negative
             # BuildLimit is refused and a bad Mode warns, neither of which a
             # direct def.X = ReadKey(...) can express.
-            "BuildLimit", "BuildLimit.Mode"}
+            "BuildLimit", "BuildLimit.Mode", "BuildLimit.Forced"}
 
 
 def read(rel):

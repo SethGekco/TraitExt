@@ -2323,7 +2323,7 @@ namespace TraitExt
             "RequireVeterancy", "RequireVeterancyMax", "RequireHealthAbove",
             "AppliesToList", "RequireCountry", "RequireCountryNot",
             "RequireAmmoBelow", "GateMode", "Weight",
-            "BuildLimit", "BuildLimit.Mode",
+            "BuildLimit", "BuildLimit.Mode", "BuildLimit.Forced",
             "Cameo", "AltCameo", "RequirePassengers", "RequireMission",
         };
 
@@ -2537,6 +2537,28 @@ namespace TraitExt
                         Debug::Log("[TraitExt] WARN trait '%s': BuildLimit.Mode= is set "
                             "but BuildLimit= is not, so there is no limit for it to "
                             "describe and it does nothing.\n", name.c_str());
+                }
+
+                const std::string lf = ReadKey(pINI, name.c_str(), "BuildLimit.Forced");
+                if (IsYes(lf))
+                {
+                    if (def.HasLimit && def.BuildLimit > 0)
+                    {
+                        def.LimitForced = true;
+                        Debug::Log("[TraitExt] trait '%s': BuildLimit.Forced=yes - its "
+                            "limit also gates PRODUCTION of its targets, not just the "
+                            "trait\n", name.c_str());
+                    }
+                    else
+                    {
+                        // A forced limit with nothing to enforce would refuse
+                        // production on a sum of zero, i.e. permanently.
+                        Debug::Log("[TraitExt] WARN trait '%s': BuildLimit.Forced=yes "
+                            "needs a POSITIVE BuildLimit= to gate production with. "
+                            "BuildLimit=%s, so the flag is ignored rather than refusing "
+                            "every build.\n", name.c_str(),
+                            def.HasLimit ? "0 (parked)" : "absent (unlimited)");
+                    }
                 }
             }
 
