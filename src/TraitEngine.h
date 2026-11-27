@@ -9,6 +9,7 @@ class CCINIClass;
 // create distinct TraitExt::TechnoClass / TraitExt::TechnoTypeClass types.
 class TechnoClass;
 class TechnoTypeClass;
+class HouseClass;       // TraitLimit::ForcedExhausted takes one
 
 namespace TraitExt
 {
