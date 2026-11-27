@@ -782,9 +782,9 @@ namespace TraitExt
             // created before this one. Strictly lower UniqueID, so the order is
             // creation order rather than tick order and every client agrees.
             int ahead = 0;
-            for (int i = 0; i < ::TechnoClass::Array->Count; ++i)
+            for (int i = 0; i < ::TechnoClass::Array.Count; ++i)
             {
-                ::TechnoClass* const pOther = ::TechnoClass::Array->GetItem(i);
+                ::TechnoClass* const pOther = ::TechnoClass::Array.GetItem(i);
                 if (!pOther || pOther == pThis)
                     continue;
                 if (pOther->Owner != pThis->Owner)
