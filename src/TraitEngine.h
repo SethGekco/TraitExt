@@ -51,6 +51,31 @@ namespace TraitExt
         std::vector<std::string> RandomPoolFor;
         // Optional scope for the pools this trait joins ("Type" or "Instance").
         std::string RandomScope;
+        // BuildLimit= on a TRAIT: how many units may carry it at once, per
+        // house. Deliberately NOT the same semantics as a TechnoType's
+        // BuildLimit, and the difference is worth knowing:
+        //
+        //   absent    unlimited (HasLimit stays false)
+        //   0         in the pool, never drawn - a parked option
+        //   positive  at most N units of this house may carry it at once
+        //   negative  rejected at load; "N ever" is history rather than live
+        //             state, so it cannot be recomputed and would need the
+        //             savegame stream, which this DLL does not touch yet.
+        //
+        // Antares reads a TechnoType's BuildLimit as 0 = UNLIMITED (see
+        // HouseExt::BuildLimitRemaining). A trait can afford to spend 0 on
+        // "never" because ABSENT already means unlimited here, which is the
+        // meaning a type's always-present field has no room for.
+        bool HasLimit = false;
+        int BuildLimit = 0;
+        // What a unit does when it draws a trait whose limit is spent.
+        //   false (default)  FORFEIT - the draw yields nothing and the unit
+        //                    comes out plain. "10% chance, max one" then reads
+        //                    as the 10% simply not paying out.
+        //   true             REDISTRIBUTE - the spent trait leaves the weight
+        //                    ladder and the roll lands on something still
+        //                    eligible, so the pool always yields what it can.
+        bool LimitRedistribute = false;
         // Donor TechnoTypes to copy wholesale. This is the "apply another unit
         // to this one" verb: instead of hand-writing every key, name a real (or
         // dummy) type and take what it defines. Expanded into Entries at load,
@@ -182,6 +207,26 @@ namespace TraitExt
     // Per-unit cosmetic variant art. Rendering only: the Type pointer is swapped
     // just around UnitClass::DrawObject and restored, so house counts, build
     // limits and prerequisites never observe the clone.
+    // The per-unit limit check.
+    //
+    // Eligibility is deliberately recomputable from LIVE STATE rather than
+    // held in a counter, and that is what keeps positive limits correct across
+    // a save/load: a stored count would reload as zero and re-grant the trait.
+    // So the rule is "the N lowest-UniqueID living units of this house whose
+    // DRAW included the trait get it".
+    //
+    // Consequence worth knowing: when the holder dies, an older unit that drew
+    // the trait and was denied becomes eligible and picks it up on its next
+    // tick, instead of the slot waiting for a newly produced unit. A dead hero
+    // promotes an existing one. That is the price of needing no persistence.
+    namespace TraitLimit
+    {
+        // Would this unit's own pure draw have included pDef?
+        bool DrawIncludes(::TechnoClass* pThis, const TraitDef* pDef);
+        // Is pDef's limit open for this unit? True when the trait has no limit.
+        bool Eligible(::TechnoClass* pThis, const TraitDef* pDef);
+    }
+
     namespace VariantArt
     {
         // A variant may require the unit to aim with its BODY rather than a

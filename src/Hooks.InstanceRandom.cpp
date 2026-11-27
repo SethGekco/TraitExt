@@ -646,6 +646,163 @@ namespace
     }
 }
 
+namespace
+{
+    // splitmix32 over (match salt, unit UniqueID, step). Factored out of the
+    // Update hook so the LIMIT check can replay a unit's draw instead of
+    // storing what it drew - see TraitLimit::Eligible for why that matters.
+    unsigned UnitRand(unsigned uid, unsigned step)
+    {
+        unsigned x = TraitExt::InstanceRandom::Salt()
+            ^ (uid * 0x9E3779B9u) ^ (step * 0x85EBCA6Bu);
+        x ^= x >> 16; x *= 0x7FEB352Du;
+        x ^= x >> 15; x *= 0x846CA68Bu;
+        x ^= x >> 16;
+        return x;
+    }
+
+    // How many traits this unit draws, and the identity permutation the picks
+    // shuffle. Pure in (salt, uid, pool).
+    int DrawPool(unsigned uid, const TraitExt::InstancePool* pPool, std::vector<int>& idx)
+    {
+        const int poolN = static_cast<int>(pPool->Traits.size());
+        idx.resize(static_cast<size_t>(poolN));
+        for (int i = 0; i < poolN; ++i)
+            idx[static_cast<size_t>(i)] = i;
+
+        const int span = pPool->CountMax - pPool->CountMin + 1;
+        return (span > 1)
+            ? pPool->CountMin + static_cast<int>(UnitRand(uid, 0) % static_cast<unsigned>(span))
+            : pPool->CountMin;
+    }
+
+    // One weighted pick over the not-yet-taken indices, from the same pure
+    // generator so every client resolves the same unit the same way.
+    //
+    // `ok` excludes a candidate ONLY when that candidate asked to be
+    // redistributed. A forfeiting candidate stays in the ladder and keeps its
+    // share of the odds - that is the whole difference between the two modes,
+    // and dropping it here instead would silently turn forfeit into
+    // redistribute.
+    int ReweightPick(unsigned uid, const TraitExt::InstancePool* pPool,
+        const std::vector<int>& idx, int i, int poolN, const std::vector<char>& ok)
+    {
+        const auto inLadder = [&](int k) -> bool
+        {
+            const TraitExt::TraitDef* const pDef = pPool->Traits[idx[static_cast<size_t>(k)]];
+            if (ok[static_cast<size_t>(idx[static_cast<size_t>(k)])])
+                return true;
+            return !pDef->LimitRedistribute;
+        };
+
+        if (!pPool->CumWeight.empty())
+        {
+            int total = 0;
+            for (int k = i; k < poolN; ++k)
+                if (inLadder(k))
+                    total += pPool->Traits[idx[static_cast<size_t>(k)]]->Weight;
+
+            // Everything left asked to be redistributed and everything left is
+            // spent. There is nothing eligible to land on, so keep the
+            // unfiltered pick and let the forfeit branch report it.
+            if (total <= 0)
+                return i;
+
+            int roll = static_cast<int>(UnitRand(uid, 1u + static_cast<unsigned>(i))
+                % static_cast<unsigned>(total));
+            for (int k = i; k < poolN; ++k)
+            {
+                if (!inLadder(k))
+                    continue;
+                roll -= pPool->Traits[idx[static_cast<size_t>(k)]]->Weight;
+                if (roll < 0)
+                    return k;
+            }
+            return i;
+        }
+
+        return i + static_cast<int>(UnitRand(uid, 1u + static_cast<unsigned>(i))
+            % static_cast<unsigned>(poolN - i));
+    }
+}
+
+namespace TraitExt
+{
+    namespace TraitLimit
+    {
+        bool DrawIncludes(::TechnoClass* pThis, const TraitDef* pDef)
+        {
+            if (!pThis || !pDef)
+                return false;
+
+            // The unit's ORIGINAL type owns the pool. A converted unit reports
+            // the clone's id, which is how a per-type lookup silently stops
+            // matching - the one-way-door bug this codebase has already paid
+            // for once.
+            TechnoTypeClass* pType = pThis->GetTechnoType();
+            if (auto* const pBuiltAs = VariantType::OriginalType(pThis))
+                pType = pBuiltAs;
+            if (!pType)
+                return false;
+
+            const InstancePool* const pPool = InstanceRandom::Find(pType->ID);
+            if (!pPool)
+                return false;
+
+            // The RAW draw, with every candidate eligible. It must not consult
+            // Eligible(), or the question "who drew this" would depend on who
+            // was granted it, which depends on who drew it.
+            const int poolN = static_cast<int>(pPool->Traits.size());
+            const std::vector<char> allOk(static_cast<size_t>(poolN), 1);
+            std::vector<int> idx;
+            const int count = DrawPool(pThis->UniqueID, pPool, idx);
+
+            for (int i = 0; i < count && i < poolN; ++i)
+            {
+                const int j = ReweightPick(pThis->UniqueID, pPool, idx, i, poolN, allOk);
+                const int tmp = idx[static_cast<size_t>(i)];
+                idx[static_cast<size_t>(i)] = idx[static_cast<size_t>(j)];
+                idx[static_cast<size_t>(j)] = tmp;
+                if (pPool->Traits[idx[static_cast<size_t>(i)]] == pDef)
+                    return true;
+            }
+            return false;
+        }
+
+        bool Eligible(::TechnoClass* pThis, const TraitDef* pDef)
+        {
+            if (!pDef || !pDef->HasLimit)
+                return true;        // no limit declared
+            if (pDef->BuildLimit <= 0)
+                return false;       // 0 = parked: in the pool, never drawn
+            if (!pThis || !pThis->Owner)
+                return true;
+
+            // Count the owner's LIVING units that drew this trait and were
+            // created before this one. Strictly lower UniqueID, so the order is
+            // creation order rather than tick order and every client agrees.
+            int ahead = 0;
+            for (int i = 0; i < ::TechnoClass::Array->Count; ++i)
+            {
+                ::TechnoClass* const pOther = ::TechnoClass::Array->GetItem(i);
+                if (!pOther || pOther == pThis)
+                    continue;
+                if (pOther->Owner != pThis->Owner)
+                    continue;       // per house, like a TechnoType's BuildLimit
+                if (!pOther->IsAlive || pOther->InLimbo)
+                    continue;
+                if (pOther->UniqueID >= pThis->UniqueID)
+                    continue;
+                if (!DrawIncludes(pOther, pDef))
+                    continue;
+                if (++ahead >= pDef->BuildLimit)
+                    return false;
+            }
+            return true;
+        }
+    }
+}
+
 DEFINE_HOOK(0x6F9E50, TechnoClass_Update_InstanceRandom, 0x5)
 {
     GET(TechnoClass*, pThis, ECX);
@@ -767,59 +924,41 @@ DEFINE_HOOK(0x6F9E50, TechnoClass_Update_InstanceRandom, 0x5)
     //  3. SAVE/LOAD and REPRODUCIBILITY. UniqueID is saved with the object, so
     //     a unit draws the same variant after a reload instead of silently
     //     re-rolling - and a given match is repeatable for testing.
-    const unsigned uid = pThis->UniqueID;
-    auto unitRand = [salt = TraitExt::InstanceRandom::Salt(), uid](unsigned step) -> unsigned
-    {
-        // splitmix32: nearby ids must not correlate, and UniqueIDs are adjacent
-        // integers by construction.
-        unsigned x = salt ^ (uid * 0x9E3779B9u) ^ (step * 0x85EBCA6Bu);
-        x ^= x >> 16; x *= 0x7FEB352Du;
-        x ^= x >> 15; x *= 0x846CA68Bu;
-        x ^= x >> 16;
-        return x;
-    };
-
+    std::vector<int> idx;
+    const int count = DrawPool(pThis->UniqueID, pPool, idx);
     const int poolN = static_cast<int>(pPool->Traits.size());
-    const int span = pPool->CountMax - pPool->CountMin + 1;
-    const int count = (span > 1)
-        ? pPool->CountMin + static_cast<int>(unitRand(0) % static_cast<unsigned>(span))
-        : pPool->CountMin;
 
-    // Partial Fisher-Yates over indices, drawing from the SYNCED generator.
-    std::vector<int> idx(poolN);
-    for (int i = 0; i < poolN; ++i)
-        idx[i] = i;
-
-    // Weighted draw over the not-yet-taken indices, still from the SYNCED
-    // generator so every client resolves the same unit the same way. Uniform
-    // used to be baked in; Weight= makes "rare variant" expressible.
-    const bool weighted = !pPool->CumWeight.empty();
+    // Which pooled traits may this unit actually be granted? Computed ONCE per
+    // draw: Eligible() walks the owner's units, so asking it inside the weight
+    // ladder would turn one walk into one per candidate per slot.
+    std::vector<char> ok(static_cast<size_t>(poolN), 1);
+    for (int k = 0; k < poolN; ++k)
+        ok[static_cast<size_t>(k)] =
+            TraitExt::TraitLimit::Eligible(pThis, pPool->Traits[k]) ? 1 : 0;
 
     for (int i = 0; i < count && i < poolN; ++i)
     {
-        int j = i;
-        if (weighted)
-        {
-            int total = 0;
-            for (int k = i; k < poolN; ++k)
-                total += pPool->Traits[idx[k]]->Weight;
-            int roll = static_cast<int>(unitRand(1 + i)
-                % static_cast<unsigned>(total > 0 ? total : 1));
-            for (int k = i; k < poolN; ++k)
-            {
-                roll -= pPool->Traits[idx[k]]->Weight;
-                if (roll < 0) { j = k; break; }
-            }
-        }
-        else
-        {
-            j = i + static_cast<int>(unitRand(1 + i)
-                % static_cast<unsigned>(poolN - i));
-        }
+        // REDISTRIBUTE pulls a spent trait out of the ladder, so the roll lands
+        // on something still eligible. FORFEIT leaves it in and the draw simply
+        // yields nothing when it wins - which is why the two produce visibly
+        // different pools rather than the same pool at different odds.
+        int j = ReweightPick(pThis->UniqueID, pPool, idx, i, poolN, ok);
         const int tmp = idx[i]; idx[i] = idx[j]; idx[j] = tmp;
 
         const int chosen = idx[i];
         const TraitExt::TraitDef* pDef = pPool->Traits[chosen];
+
+        // FORFEIT. The trait was drawn and its limit is spent, so this unit
+        // comes out plain. Logged, because "the hero never showed up" and "the
+        // hero slot was already taken" look identical in game and only one of
+        // them is a bug.
+        if (!ok[static_cast<size_t>(chosen)])
+        {
+            Debug::Log("[TraitExt] (instance) %s @%p drew '%s' but its BuildLimit=%d "
+                "is spent - forfeited, the unit stays plain\n",
+                pType->ID, pThis, pDef->Name.c_str(), pDef->BuildLimit);
+            continue;
+        }
 
         // A variant clone carries this trait's TYPE-level keys (Image, Cost,
         // Armor...), so the per-instance pass must not complain about them.

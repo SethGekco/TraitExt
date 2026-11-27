@@ -2323,6 +2323,7 @@ namespace TraitExt
             "RequireVeterancy", "RequireVeterancyMax", "RequireHealthAbove",
             "AppliesToList", "RequireCountry", "RequireCountryNot",
             "RequireAmmoBelow", "GateMode", "Weight",
+            "BuildLimit", "BuildLimit.Mode",
             "Cameo", "AltCameo", "RequirePassengers", "RequireMission",
         };
 
@@ -2486,6 +2487,56 @@ namespace TraitExt
                         "using 1. To exclude it, remove it from the pool.\n",
                         name.c_str(), w.c_str());
                     def.Weight = 1;
+                }
+            }
+
+            {
+                const std::string bl = ReadKey(pINI, name.c_str(), "BuildLimit");
+                if (!bl.empty())
+                {
+                    const int n = std::atoi(bl.c_str());
+                    if (n < 0)
+                    {
+                        // "N ever, deaths do not refund" is HISTORY, not live
+                        // state: the units that spent the quota are gone, so
+                        // nothing on the map can reconstruct the count and it
+                        // would have to be written into the savegame - which
+                        // this DLL does not touch at all yet. Refusing is
+                        // honest; accepting it would silently reset the quota
+                        // on every load and let a reload farm the trait.
+                        Debug::Log("[TraitExt] WARN trait '%s': BuildLimit=%d is not "
+                            "supported. A negative limit means 'N ever', which cannot be "
+                            "recomputed from the live map and needs savegame persistence "
+                            "TraitExt does not have. Treating it as unlimited.\n",
+                            name.c_str(), n);
+                    }
+                    else
+                    {
+                        def.HasLimit = true;
+                        def.BuildLimit = n;
+                        Debug::Log("[TraitExt] trait '%s': BuildLimit=%d (%s)\n",
+                            name.c_str(), n,
+                            n == 0 ? "parked - stays in the pool, never drawn"
+                                   : "per house, counted among living units");
+                    }
+                }
+
+                const std::string lm = ReadKey(pINI, name.c_str(), "BuildLimit.Mode");
+                if (!lm.empty())
+                {
+                    if (!_stricmp(lm.c_str(), "Redistribute"))
+                        def.LimitRedistribute = true;
+                    else if (!_stricmp(lm.c_str(), "Forfeit"))
+                        def.LimitRedistribute = false;
+                    else
+                        Debug::Log("[TraitExt] WARN trait '%s': BuildLimit.Mode=%s is "
+                            "neither Forfeit nor Redistribute; using Forfeit.\n",
+                            name.c_str(), lm.c_str());
+
+                    if (!def.HasLimit)
+                        Debug::Log("[TraitExt] WARN trait '%s': BuildLimit.Mode= is set "
+                            "but BuildLimit= is not, so there is no limit for it to "
+                            "describe and it does nothing.\n", name.c_str());
                 }
             }
 

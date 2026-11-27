@@ -47,6 +47,8 @@ below (which are consumed by TraitExt and never written to targets).
 | `RequireAmmoBelow=` | only while the unit has this much ammo or less |
 | `BlockedFor=` | targets this trait REFUSES — the mirror of a target's `BlockTraits=` |
 | `Weight=` | relative likelihood in a random pool (default 1; `3` = three times as likely) |
+| `BuildLimit=` | how many units may carry this trait at once, per house (see below) |
+| `BuildLimit.Mode=` | `Forfeit` (default) / `Redistribute` — what a unit does when the limit is spent |
 | `Cameo=` / `AltCameo=` | set the sidebar cameo directly (see below) |
 | `RequirePassengers=` | only while at least this many passengers are aboard |
 | `RequireMission=` | only while the unit is doing one of these: `Attack`, `Move`, `Guard`, `AreaGuard`, `Harvest`, `Hunt`, `Patrol`, `Unload`, `Sleep`, … |
@@ -340,6 +342,74 @@ match, Instance for per-unit looks.
 **Random pools are weighted.** `Weight=` sets relative likelihood; default 1 is
 even odds. This is the one thing the data side cannot fake — repeating a name in
 a pool is rejected as a duplicate — so a "rare" variant needs the key.
+
+### `BuildLimit=` — how many units may carry a trait at once
+
+A weight makes a trait *rare*. A limit makes it *scarce*: "there is a chance you
+build a Hero, but you can only have one."
+
+| value | meaning |
+|---|---|
+| absent | unlimited |
+| `0` | stays in the pool and is **never drawn** — a parked option |
+| positive `N` | at most `N` of this house's living units may carry it |
+| negative | **refused**, with a warning; see below |
+
+⚠ **This is not the same `BuildLimit` as a TechnoType's.** Antares reads a
+*type's* `BuildLimit=0` as **unlimited** (`HouseExt::BuildLimitRemaining`), so
+`0` there does not mean "unbuildable". A trait can afford to spend `0` on "never
+drawn" because **absent** already means unlimited here — a type's
+always-present field has no spare value for that.
+
+**Negative limits are refused on purpose.** "`N` ever, deaths do not refund" is
+*history*, not live state: the units that spent the quota are gone, so nothing
+on the map can reconstruct the count. It would have to be written into the
+savegame, which TraitExt does not touch at all. Accepting it would silently
+reset the quota on every load and let a reload farm the trait, so it warns and
+treats the limit as unlimited instead.
+
+**How the limit is counted, and the one surprise in it.** Eligibility is
+recomputed from the live map rather than held in a counter — a stored count
+would reload as zero and re-grant the trait. The rule is: the trait goes to the
+**`N` lowest-`UniqueID` living units of that house whose draw included it**.
+`UniqueID` is a synced creation counter, so this is creation order, every client
+agrees, and it survives a save/load for free.
+
+The consequence: **when the holder dies, an older unit that drew the trait and
+was denied picks it up on its next tick.** A dead hero promotes an existing one
+rather than the slot waiting for a newly built unit. If you want the slot to
+wait instead, that needs the savegame persistence described above.
+
+### `BuildLimit.Mode=` — Forfeit or Redistribute
+
+What a unit does when it draws a trait whose limit is spent.
+
+* **`Forfeit`** (default) — the draw yields nothing and the unit comes out
+  plain. The spent trait keeps its share of the odds, so "10% chance, max one"
+  reads as the 10% simply not paying out once the slot is taken.
+* **`Redistribute`** — the spent trait leaves the weight ladder and the roll
+  lands on something still eligible, so the pool keeps yielding. Closer to how
+  vanilla `BuildLimit` behaves, where an exhausted type just is not offered.
+
+```ini
+[T_Hero]
+RandomPoolFor=MTNK
+Weight=1          ; rare
+BuildLimit=1      ; and only one at a time
+                  ; BuildLimit.Mode defaults to Forfeit
+
+[T_Veteran]
+RandomPoolFor=MTNK
+Weight=9
+BuildLimit=3
+BuildLimit.Mode=Redistribute   ; once 3 exist, later rolls go elsewhere
+```
+
+⚠ **Known limit of `Redistribute`.** A unit redistributed *onto* a trait does
+not consume that trait's limit — eligibility counts who *drew* a trait, not who
+was given it. With `Forfeit` the two are the same thing, which is why it is the
+default. Mixing a redistributing trait into a pool of limited traits can
+therefore overshoot the second trait's limit.
 
 ```ini
 [T_Common]
