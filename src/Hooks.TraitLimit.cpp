@@ -178,9 +178,19 @@ namespace TraitExt
 // buildability, and handlers that return 0 chain cleanly — Phobos is already
 // here doing the same thing for its upgrade/BuildLimit groups.
 //
-// STOLEN SIZE 0x5. registry/hooks.csv records 0x3 for Phobos, but Phobos'
-// source reads 0x5 and its Apply_RAW restores five bytes; the encyclopedia's
-// verdict is "treat 0x5 as current, the registry row should be re-checked".
+// STOLEN SIZE 0x5, matching what Phobos' own source declares, and the one thing
+// here still genuinely unresolved.
+//
+// The instruction at this address is a 3-byte `ret 0xC`, and the bytes right
+// after it are JUMP TABLE DATA (0x4F8364, indexed at 0x4F7C18) - so 0x3 is the
+// size that ends on an instruction boundary and registry/hooks.csv recording
+// 0x3 may well be right rather than stale. Either way Syringe writes the same
+// 5-byte E9, which overwrites the low two bytes of that table's entry 0.
+//
+// It works only because the frameworks replace this function's BODY at the
+// entry and never execute the switch. A patch dump cannot adjudicate 0x3 vs 0x5
+// either: both produce an identical 5-byte run. See Buildability-Prerequisites
+// for the retraction of the claim that it could.
 //
 // BOTH CALLS MUST BE ANSWERED. CanBuild is asked twice — once with
 // buildLimitOnly=true and once false — and a hook that early-outs on that flag
@@ -190,6 +200,29 @@ DEFINE_HOOK(0x4F8361, HouseClass_CanBuild_TraitForcedLimit, 0x5)
 {
     GET(HouseClass*, pThis, ECX);
     GET_STACK(TechnoTypeClass*, pItem, 0x4);
+
+    // Proof of life, BEFORE any gating.
+    //
+    // Installing on a `ret` seat does not prove the seat is reached: these are
+    // the epilogues of functions the Ares-lineage frameworks REPLACE at the
+    // entry, so a handler here only runs on the paths where the replacement
+    // actually exits through this ret. "The limit did not refuse" and "the hook
+    // never ran" look identical from the sidebar and need different fixes, and
+    // only an ungated entry log tells them apart.
+    //
+    // A plain static is fine: 0x4F7870 is not among the functions reachable
+    // from CanAutoTargetObject, so this cannot be entered on a worker thread
+    // under PerfExt's lane 3. (Checked by the PerfExt session against the
+    // closure, 2026-11-27 - not assumed.)
+    {
+        static bool s_reached = false;
+        if (!s_reached)
+        {
+            s_reached = true;
+            Debug::Log("[TraitExt] CanBuild seat REACHED (0x4F8361 is on a live path; "
+                "the framework's replacement does exit through this ret)\n");
+        }
+    }
 
     // Only ever tighten. The incoming verdict may already be a refusal from
     // Antares' own BuildLimit or from Phobos, and promoting that back to
@@ -231,8 +264,33 @@ DEFINE_HOOK(0x50B669, HouseClass_ShouldDisableCameo_TraitForcedLimit, 0x5)
     GET(HouseClass*, pThis, ECX);
     GET_STACK(TechnoTypeClass*, pItem, 0x4);
 
+    // Same proof of life, and this is the seat that needs it most. A cameo that
+    // greys but stays clickable is the documented symptom of the CanBuild half
+    // landing while the disable half does not - and "this handler never ran" is
+    // one of the two things that produces it. 0x50B370 is likewise outside the
+    // target-check closure, so a plain static is safe here too.
+    {
+        static bool s_reached = false;
+        if (!s_reached)
+        {
+            s_reached = true;
+            Debug::Log("[TraitExt] ShouldDisableCameo seat REACHED (0x50B669 is on a "
+                "live path)\n");
+        }
+    }
+
     if (TraitExt::TraitLimit::ForcedExhausted(pThis, pItem))
+    {
+        static bool s_raised = false;
+        if (!s_raised)
+        {
+            s_raised = true;
+            Debug::Log("[TraitExt] cameo disable RAISED for %s - if the cameo is still "
+                "clickable after this line, something downstream lowered it\n",
+                pItem ? pItem->ID : "?");
+        }
         R->EAX<bool>(true);
+    }
 
     return 0;
 }
