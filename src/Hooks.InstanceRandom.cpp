@@ -954,7 +954,7 @@ DEFINE_HOOK(0x6F9E50, TechnoClass_Update_InstanceRandom, 0x5)
         // them is a bug.
         if (!ok[static_cast<size_t>(chosen)])
         {
-            Debug::Log("[TraitExt] (instance) %s @%p drew '%s' but its BuildLimit=%d "
+            Debug::Log("[TraitExt] (instance) %s @%p drew '%s' but its TraitBuildLimit=%d "
                 "is spent - forfeited, the unit stays plain\n",
                 pType->ID, pThis, pDef->Name.c_str(), pDef->BuildLimit);
             continue;

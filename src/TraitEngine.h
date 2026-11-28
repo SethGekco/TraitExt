@@ -54,7 +54,7 @@ namespace TraitExt
         std::string RandomScope;
         // TraitBuildLimit= on a TRAIT: how many units may carry it at once, per
         // house. Deliberately NOT the same semantics as a TechnoType's
-        // TraitBuildLimit, and the difference is worth knowing:
+        // BuildLimit, which is why the key is spelled differently:
         //
         //   absent    unlimited (HasLimit stays false)
         //   0         in the pool, never drawn - a parked option
@@ -63,12 +63,12 @@ namespace TraitExt
         //             state, so it cannot be recomputed and would need the
         //             savegame stream, which this DLL does not touch yet.
         //
-        // Antares reads a TechnoType's TraitBuildLimit as 0 = UNLIMITED (see
+        // Antares reads a TechnoType's BuildLimit as 0 = UNLIMITED (see
         // HouseExt::BuildLimitRemaining). A trait can afford to spend 0 on
         // "never" because ABSENT already means unlimited here, which is the
         // meaning a type's always-present field has no room for.
         bool HasLimit = false;
-        int TraitBuildLimit = 0;
+        int BuildLimit = 0;
         // What a unit does when it draws a trait whose limit is spent.
         //   false (default)  FORFEIT - the draw yields nothing and the unit
         //                    comes out plain. "10% chance, max one" then reads
@@ -84,7 +84,7 @@ namespace TraitExt
         // unit too, so two forced traits of TraitBuildLimit=1 on one type mean the
         // house can build two of that unit and no more, one per slot.
         //
-        // The unit's OWN TraitBuildLimit needs no arbitration against this: Antares
+        // The unit's OWN BuildLimit needs no arbitration against this: Antares
         // computes its verdict before the seat TraitExt hooks and hands it over,
         // so whichever limit is reached first has simply already refused.
         bool LimitForced = false;

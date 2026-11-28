@@ -5,7 +5,7 @@
 // bind the unit too, so with two forced traits of TraitBuildLimit=1 on one type the
 // house can build two of that unit and no more — one per trait slot.
 //
-// The unit's OWN TraitBuildLimit needs no arbitration against this. Antares computes
+// The unit's OWN BuildLimit needs no arbitration against this. Antares computes
 // its verdict before the seat below and hands it over in EAX, so whichever
 // limit is reached first is simply the one that has already refused. Tightest
 // binds, for free.
@@ -176,7 +176,7 @@ namespace TraitExt
 // vanilla fall-through and by Antares'/Ares' `return 0x4F8361`. EAX already
 // holds the final verdict, so this is the framework-agnostic place to extend
 // buildability, and handlers that return 0 chain cleanly — Phobos is already
-// here doing the same thing for its upgrade/TraitBuildLimit groups.
+// here doing the same thing for its upgrade/BuildLimit groups.
 //
 // STOLEN SIZE 0x5. registry/hooks.csv records 0x3 for Phobos, but Phobos'
 // source reads 0x5 and its Apply_RAW restores five bytes; the encyclopedia's
@@ -192,7 +192,7 @@ DEFINE_HOOK(0x4F8361, HouseClass_CanBuild_TraitForcedLimit, 0x5)
     GET_STACK(TechnoTypeClass*, pItem, 0x4);
 
     // Only ever tighten. The incoming verdict may already be a refusal from
-    // Antares' own TraitBuildLimit or from Phobos, and promoting that back to
+    // Antares' own BuildLimit or from Phobos, and promoting that back to
     // Buildable would grant what another layer refused.
     if (static_cast<CanBuildResult>(R->EAX<int>()) != CanBuildResult::Buildable)
         return 0;
