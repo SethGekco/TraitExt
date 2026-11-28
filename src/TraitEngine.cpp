@@ -3229,6 +3229,32 @@ namespace TraitExt
                 const bool perInstance =
                     (!scope.empty() && (scope[0] == 'I' || scope[0] == 'i'));
 
+                // A limit only exists on the INSTANCE pool - TraitLimit's
+                // eligibility is asked about an InstancePool and nothing else -
+                // so a limited trait in a TYPE-scope pool is completely inert.
+                // Type scope is also the DEFAULT, which makes this the easy
+                // mistake rather than the exotic one: write TraitBuildLimit= on
+                // a pool trait, change nothing else, and get silence.
+                //
+                // Silence is the failure this project keeps paying for, so name
+                // it and name the fix.
+                if (!perInstance)
+                {
+                    for (const std::string& nm : pool)
+                    {
+                        const auto lit = traits.find(nm);
+                        if (lit == traits.end() || !lit->second.HasLimit)
+                            continue;
+                        Debug::Log("[TraitExt] WARN trait '%s' on %s: TraitBuildLimit= "
+                            "applies only to a per-INSTANCE pool, and this pool is %s "
+                            "scope - where every unit of the type shares ONE draw for "
+                            "the match, so there is nothing per-unit to limit. The "
+                            "limit will do NOTHING. Add RandomScope=Instance to the "
+                            "trait, or TraitsRandomScope=Instance to [%s].\n",
+                            nm.c_str(), target.c_str(), scope.c_str(), target.c_str());
+                    }
+                }
+
                 if (perInstance && !pool.empty())
                 {
                     InstancePool ip;

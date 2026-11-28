@@ -386,6 +386,14 @@ was denied picks it up on its next tick.** A dead hero promotes an existing one
 rather than the slot waiting for a newly built unit. If you want the slot to
 wait instead, that needs the savegame persistence described above.
 
+⚠ **Limits need `RandomScope=Instance`.** A limit is a per-unit question, so
+it is only consulted on a per-instance pool. Type scope — which is the
+**default** — resolves one draw at load that the whole type shares for the
+match, so there is nothing per-unit to limit and `TraitBuildLimit=` does
+nothing at all. Set `RandomScope=Instance` on the trait, or
+`TraitsRandomScope=Instance` on the target. TraitExt warns at load if you
+forget, naming the trait and the fix.
+
 ### `TraitBuildLimitMode=` — Forfeit or Redistribute
 
 What a unit does when it draws a trait whose limit is spent.
