@@ -34,9 +34,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Listed explicitly so a NEW key cannot silently join them.
 LOCAL_OK = {"Merge", "NearRange", "Weight", "ForceBodyFacing", "Cameo", "AltCameo",
             # Validated through a local before reaching the TraitDef: a negative
-            # BuildLimit is refused and a bad Mode warns, neither of which a
+            # TraitBuildLimit is refused and a bad Mode warns, neither of which a
             # direct def.X = ReadKey(...) can express.
-            "BuildLimit", "BuildLimit.Mode", "BuildLimit.Forced"}
+            "TraitBuildLimit", "TraitBuildLimitMode", "TraitBuildLimitForced"}
 
 
 def read(rel):

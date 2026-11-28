@@ -47,9 +47,9 @@ below (which are consumed by TraitExt and never written to targets).
 | `RequireAmmoBelow=` | only while the unit has this much ammo or less |
 | `BlockedFor=` | targets this trait REFUSES — the mirror of a target's `BlockTraits=` |
 | `Weight=` | relative likelihood in a random pool (default 1; `3` = three times as likely) |
-| `BuildLimit=` | how many units may carry this trait at once, per house (see below) |
-| `BuildLimit.Mode=` | `Forfeit` (default) / `Redistribute` — what a unit does when the limit is spent |
-| `BuildLimit.Forced=` | `yes` makes the limit gate **production of the unit**, not just the trait |
+| `TraitBuildLimit=` | how many units may carry this trait at once, per house (see below) |
+| `TraitBuildLimitMode=` | `Forfeit` (default) / `Redistribute` — what a unit does when the limit is spent |
+| `TraitBuildLimitForced=` | `yes` makes the limit gate **production of the unit**, not just the trait |
 | `Cameo=` / `AltCameo=` | set the sidebar cameo directly (see below) |
 | `RequirePassengers=` | only while at least this many passengers are aboard |
 | `RequireMission=` | only while the unit is doing one of these: `Attack`, `Move`, `Guard`, `AreaGuard`, `Harvest`, `Hunt`, `Patrol`, `Unload`, `Sleep`, … |
@@ -344,7 +344,7 @@ match, Instance for per-unit looks.
 even odds. This is the one thing the data side cannot fake — repeating a name in
 a pool is rejected as a duplicate — so a "rare" variant needs the key.
 
-### `BuildLimit=` — how many units may carry a trait at once
+### `TraitBuildLimit=` — how many units may carry a trait at once
 
 A weight makes a trait *rare*. A limit makes it *scarce*: "there is a chance you
 build a Hero, but you can only have one."
@@ -356,11 +356,16 @@ build a Hero, but you can only have one."
 | positive `N` | at most `N` of this house's living units may carry it |
 | negative | **refused**, with a warning; see below |
 
-⚠ **This is not the same `BuildLimit` as a TechnoType's.** Antares reads a
-*type's* `BuildLimit=0` as **unlimited** (`HouseExt::BuildLimitRemaining`), so
-`0` there does not mean "unbuildable". A trait can afford to spend `0` on "never
-drawn" because **absent** already means unlimited here — a type's
-always-present field has no spare value for that.
+⚠ **Why this is not just called `BuildLimit`.** A TechnoType's own
+`BuildLimit` means something different, and `0` is where they part company:
+Antares reads a *type's* `BuildLimit=0` as **unlimited**
+(`HouseExt::BuildLimitRemaining`), so `0` there does not mean "unbuildable". A
+trait can afford to spend `0` on "never drawn" because **absent** already means
+unlimited here — a type's always-present field has no spare value for that.
+
+The key is spelled `TraitBuildLimit` precisely so the two never have to be told
+apart by context. The unit's own `BuildLimit=` still works as it always did and
+is unaffected by anything on this page.
 
 **Negative limits are refused on purpose.** "`N` ever, deaths do not refund" is
 *history*, not live state: the units that spent the quota are gone, so nothing
@@ -381,7 +386,7 @@ was denied picks it up on its next tick.** A dead hero promotes an existing one
 rather than the slot waiting for a newly built unit. If you want the slot to
 wait instead, that needs the savegame persistence described above.
 
-### `BuildLimit.Mode=` — Forfeit or Redistribute
+### `TraitBuildLimitMode=` — Forfeit or Redistribute
 
 What a unit does when it draws a trait whose limit is spent.
 
@@ -395,21 +400,21 @@ What a unit does when it draws a trait whose limit is spent.
 ```ini
 [T_Hero]
 RandomPoolFor=MTNK
-Weight=1          ; rare
-BuildLimit=1      ; and only one at a time
-                  ; BuildLimit.Mode defaults to Forfeit
+Weight=1               ; rare
+TraitBuildLimit=1      ; and only one at a time
+                       ; TraitBuildLimitMode defaults to Forfeit
 
 [T_Veteran]
 RandomPoolFor=MTNK
 Weight=9
-BuildLimit=3
-BuildLimit.Mode=Redistribute   ; once 3 exist, later rolls go elsewhere
+TraitBuildLimit=3
+TraitBuildLimitMode=Redistribute   ; once 3 exist, later rolls go elsewhere
 ```
 
-### `BuildLimit.Forced=` — let the limit gate the unit, not just the trait
+### `TraitBuildLimitForced=` — let the limit gate the unit, not just the trait
 
 By default a trait's limit gates only the trait: units keep being produced and
-simply come out plain once the slots are spent. `BuildLimit.Forced=yes` makes the
+simply come out plain once the slots are spent. `TraitBuildLimitForced=yes` makes the
 limit bind the **unit** as well — once no forced trait has a slot left, the type
 cannot be built at all.
 
@@ -418,17 +423,17 @@ Capacity **adds up across forced traits**, which is the point:
 ```ini
 [T_Hero]
 RandomPoolFor=MTNK
-BuildLimit=1
-BuildLimit.Forced=yes
+TraitBuildLimit=1
+TraitBuildLimitForced=yes
 
 [T_Champion]
 RandomPoolFor=MTNK
-BuildLimit=1
-BuildLimit.Forced=yes
+TraitBuildLimit=1
+TraitBuildLimitForced=yes
 ```
 
 Two slots, so the house can build **two** Mirage Tanks — one carrying each —
-and the cameo then blacks out. Leave `BuildLimit.Forced` off on either trait and
+and the cameo then blacks out. Leave `TraitBuildLimitForced` off on either trait and
 that trait stops constraining production; you get unlimited tanks, of which at
 most one is a Hero.
 
@@ -438,7 +443,7 @@ whichever limit is reached first is simply the one that has already refused. A
 `BuildLimit=1` on `[MTNK]` beats two forced trait slots; three forced slots lose
 to it.
 
-**Requires a positive `BuildLimit=`.** With `BuildLimit=0` or none, the flag is
+**Requires a positive `TraitBuildLimit=`.** With `TraitBuildLimit=0` or none, the flag is
 ignored and warns — a forced limit with nothing to enforce would refuse
 production against a sum of zero, i.e. forever.
 

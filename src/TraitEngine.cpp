@@ -2323,7 +2323,7 @@ namespace TraitExt
             "RequireVeterancy", "RequireVeterancyMax", "RequireHealthAbove",
             "AppliesToList", "RequireCountry", "RequireCountryNot",
             "RequireAmmoBelow", "GateMode", "Weight",
-            "BuildLimit", "BuildLimit.Mode", "BuildLimit.Forced",
+            "TraitBuildLimit", "TraitBuildLimitMode", "TraitBuildLimitForced",
             "Cameo", "AltCameo", "RequirePassengers", "RequireMission",
         };
 
@@ -2491,7 +2491,7 @@ namespace TraitExt
             }
 
             {
-                const std::string bl = ReadKey(pINI, name.c_str(), "BuildLimit");
+                const std::string bl = ReadKey(pINI, name.c_str(), "TraitBuildLimit");
                 if (!bl.empty())
                 {
                     const int n = std::atoi(bl.c_str());
@@ -2504,7 +2504,7 @@ namespace TraitExt
                         // this DLL does not touch at all yet. Refusing is
                         // honest; accepting it would silently reset the quota
                         // on every load and let a reload farm the trait.
-                        Debug::Log("[TraitExt] WARN trait '%s': BuildLimit=%d is not "
+                        Debug::Log("[TraitExt] WARN trait '%s': TraitBuildLimit=%d is not "
                             "supported. A negative limit means 'N ever', which cannot be "
                             "recomputed from the live map and needs savegame persistence "
                             "TraitExt does not have. Treating it as unlimited.\n",
@@ -2514,14 +2514,14 @@ namespace TraitExt
                     {
                         def.HasLimit = true;
                         def.BuildLimit = n;
-                        Debug::Log("[TraitExt] trait '%s': BuildLimit=%d (%s)\n",
+                        Debug::Log("[TraitExt] trait '%s': TraitBuildLimit=%d (%s)\n",
                             name.c_str(), n,
                             n == 0 ? "parked - stays in the pool, never drawn"
                                    : "per house, counted among living units");
                     }
                 }
 
-                const std::string lm = ReadKey(pINI, name.c_str(), "BuildLimit.Mode");
+                const std::string lm = ReadKey(pINI, name.c_str(), "TraitBuildLimitMode");
                 if (!lm.empty())
                 {
                     if (!_stricmp(lm.c_str(), "Redistribute"))
@@ -2529,23 +2529,23 @@ namespace TraitExt
                     else if (!_stricmp(lm.c_str(), "Forfeit"))
                         def.LimitRedistribute = false;
                     else
-                        Debug::Log("[TraitExt] WARN trait '%s': BuildLimit.Mode=%s is "
+                        Debug::Log("[TraitExt] WARN trait '%s': TraitBuildLimitMode=%s is "
                             "neither Forfeit nor Redistribute; using Forfeit.\n",
                             name.c_str(), lm.c_str());
 
                     if (!def.HasLimit)
-                        Debug::Log("[TraitExt] WARN trait '%s': BuildLimit.Mode= is set "
-                            "but BuildLimit= is not, so there is no limit for it to "
+                        Debug::Log("[TraitExt] WARN trait '%s': TraitBuildLimitMode= is set "
+                            "but TraitBuildLimit= is not, so there is no limit for it to "
                             "describe and it does nothing.\n", name.c_str());
                 }
 
-                const std::string lf = ReadKey(pINI, name.c_str(), "BuildLimit.Forced");
+                const std::string lf = ReadKey(pINI, name.c_str(), "TraitBuildLimitForced");
                 if (IsYes(lf))
                 {
                     if (def.HasLimit && def.BuildLimit > 0)
                     {
                         def.LimitForced = true;
-                        Debug::Log("[TraitExt] trait '%s': BuildLimit.Forced=yes - its "
+                        Debug::Log("[TraitExt] trait '%s': TraitBuildLimitForced=yes - its "
                             "limit also gates PRODUCTION of its targets, not just the "
                             "trait\n", name.c_str());
                     }
@@ -2553,9 +2553,9 @@ namespace TraitExt
                     {
                         // A forced limit with nothing to enforce would refuse
                         // production on a sum of zero, i.e. permanently.
-                        Debug::Log("[TraitExt] WARN trait '%s': BuildLimit.Forced=yes "
-                            "needs a POSITIVE BuildLimit= to gate production with. "
-                            "BuildLimit=%s, so the flag is ignored rather than refusing "
+                        Debug::Log("[TraitExt] WARN trait '%s': TraitBuildLimitForced=yes "
+                            "needs a POSITIVE TraitBuildLimit= to gate production with. "
+                            "TraitBuildLimit=%s, so the flag is ignored rather than refusing "
                             "every build.\n", name.c_str(),
                             def.HasLimit ? "0 (parked)" : "absent (unlimited)");
                     }
