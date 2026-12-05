@@ -398,6 +398,25 @@ namespace
         if (!pList)
             return;
 
+        // Proof of life for BUILDINGS specifically.
+        //
+        // This runs from TechnoClass::Update (0x6F9E50), and whether a building
+        // reaches that at all is not something the source here can answer -
+        // BuildingClass has its own AI. If a building trait does nothing, the
+        // first question is whether its gate was ever evaluated, and without
+        // this line "buildings never tick here" and "the payload did not land"
+        // are indistinguishable.
+        if (pThis->WhatAmI() == AbstractType::Building)
+        {
+            static bool s_bldgSeen = false;
+            if (!s_bldgSeen)
+            {
+                s_bldgSeen = true;
+                Debug::Log("[TraitExt] gate evaluation REACHED a building (%s) - "
+                    "TechnoClass::Update does fire for BuildingClass\n", pType->ID);
+            }
+        }
+
         // The 15-frame cadence exists for exactly ONE gate: the proximity scan,
         // which walks objects. Every other condition on a ConditionalTrait is a
         // field read or a house counter - MinPassengers is

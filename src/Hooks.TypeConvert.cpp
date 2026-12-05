@@ -31,6 +31,8 @@
 #include <UnitClass.h>
 #include <InfantryClass.h>
 #include <AircraftClass.h>
+#include <BuildingClass.h>        // the Type slot, and the footprint guard
+#include <BuildingTypeClass.h>
 #include <HouseClass.h>
 #include <LocomotionClass.h>
 #include <TemporalClass.h>
@@ -74,11 +76,23 @@ namespace TraitExt
                 case AbstractType::Aircraft:
                     return reinterpret_cast<::TechnoTypeClass**>(
                         &static_cast<::AircraftClass*>(pThis)->Type);
+                case AbstractType::Building:
+                    // Buildings USED to be excluded here, and the reason was
+                    // sound but broader than it needed to be: a building's
+                    // foundation is written into map cells at Unlimbo, so a
+                    // repoint cannot move it, which is why Phobos refuses
+                    // BuildingClass outright.
+                    //
+                    // That argument only bites when the two types occupy
+                    // DIFFERENT cells. It says nothing about the same structure
+                    // wearing different art - pristine versus ruined, stages of
+                    // snow, a modernised look - where the footprint is
+                    // identical by construction. Repoint() enforces exactly
+                    // that and refuses anything else, so the restriction lives
+                    // there rather than here.
+                    return reinterpret_cast<::TechnoTypeClass**>(
+                        &static_cast<::BuildingClass*>(pThis)->Type);
                 default:
-                    // BuildingClass is excluded on purpose, not forgotten. A
-                    // building's foundation is written into map cells at
-                    // Unlimbo, so repointing its type leaves the occupancy of
-                    // the old footprint behind. Phobos refuses this too.
                     return nullptr;
                 }
             }
@@ -127,7 +141,44 @@ namespace TraitExt
                     return false;
                 }
 
-                auto* const pFoot = static_cast<::FootClass*>(pThis);
+                // A building may only wear a type that occupies the SAME
+                // CELLS. Equal Foundation is not sufficient on its own: Height
+                // and OccupyHeight feed the draw and the occupancy separately,
+                // and a mismatch leaves the old footprint marked while the new
+                // one is never claimed - a hole in the map that pathfinding and
+                // placement both believe.
+                if (pThis->WhatAmI() == AbstractType::Building)
+                {
+                    auto* const pbFrom = static_cast<::BuildingTypeClass*>(pFrom);
+                    auto* const pbTo = static_cast<::BuildingTypeClass*>(pTo);
+                    if (pbFrom->Foundation != pbTo->Foundation
+                        || pbFrom->Height != pbTo->Height
+                        || pbFrom->OccupyHeight != pbTo->OccupyHeight)
+                    {
+                        Debug::Log("[TraitExt] CONVERT REFUSED %s -> %s: a building may "
+                            "only become a type with the SAME footprint, and these "
+                            "differ (Foundation %d/%d, Height %d/%d, OccupyHeight "
+                            "%d/%d). The foundation is written into map cells at "
+                            "Unlimbo and a repoint cannot move it.\n",
+                            pFrom->ID, pTo->ID,
+                            static_cast<int>(pbFrom->Foundation),
+                            static_cast<int>(pbTo->Foundation),
+                            pbFrom->Height, pbTo->Height,
+                            pbFrom->OccupyHeight, pbTo->OccupyHeight);
+                        return false;
+                    }
+                }
+
+                // Only a FootClass has a locomotor to rebuild. This used to be
+                // an unconditional static_cast, which was safe only while
+                // buildings could never reach here - exactly the kind of guard
+                // that silently becomes a wild read when the restriction above
+                // it is relaxed.
+                const AbstractType kind = pThis->WhatAmI();
+                ::FootClass* const pFoot =
+                    (kind == AbstractType::Infantry || kind == AbstractType::Unit
+                        || kind == AbstractType::Aircraft)
+                    ? static_cast<::FootClass*>(pThis) : nullptr;
 
                 // A CLEG mid-freeze holds a pointer that the conversion would
                 // leave pointing at stale state.
@@ -192,8 +243,15 @@ namespace TraitExt
                 // wanted" rather than as a request.
                 static const CLSID kNoLoco {};
                 CLSID nowLoco {};
-                ILocomotion* const pILoco = pFoot->Locomotor;
-                if (pTo->Locomotor == kNoLoco)
+                ILocomotion* const pILoco = pFoot ? pFoot->Locomotor : nullptr;
+                if (!pFoot)
+                {
+                    // A building. Nothing to rebuild, but it does have to be
+                    // told to repaint: the art is read from Type at draw time
+                    // and a building only redraws when something marks it.
+                    pThis->Mark(MarkType::Change);
+                }
+                else if (pTo->Locomotor == kNoLoco)
                 {
                     Debug::Log("[TraitExt]   %s: target has no Locomotor set, keeping "
                         "the current one rather than building one from zeros\n",
